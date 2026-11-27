@@ -24,7 +24,6 @@ Ultra-fast BPE tokenizer for the ALICE ecosystem.
 | `std` | Yes | Standard library support |
 | `ffi` | No | C-ABI FFI exports |
 | `python` | No | PyO3 Python bindings |
-| `simd_bridge` | No | ALICE-SIMD integration |
 | `text_bridge` | No | ALICE-Text integration |
 | `ml_bridge` | No | ALICE-ML integration |
 | `search_bridge` | No | ALICE-Search integration |
