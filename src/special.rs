@@ -126,7 +126,8 @@ impl SpecialTokens {
                 }
             }
             if !found {
-                pos += 1;
+                // step over one whole character: `text_str[pos..]` is only valid on a char boundary
+                pos += text_str[pos..].chars().next().map_or(1, char::len_utf8);
             }
         }
 
