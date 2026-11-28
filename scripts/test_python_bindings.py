@@ -5,8 +5,9 @@ Builds the crate as a Python extension for the interpreter running this script
 (`cargo rustc --lib --crate-type cdylib --features pyo3`, PYO3_PYTHON = this
 interpreter), imports it as `alice_token`, checks that the byte-level tokenizer maps each byte
 to its own id, that a tiktoken vocabulary written below applies its merge
-(byte pair encoding), that decode inverts encode, and that a bad vocabulary is
-refused.
+(byte pair encoding), that decode inverts encode, that encode_parallel returns
+the same ids as encode for every chunk size, and that a bad vocabulary and a zero
+chunk size are refused.
 
 The extension is built in the debug profile on purpose: debug assertions make
 pyo3 abort on a misaligned pyclass (contents aligned above CPython's 16 bytes),
@@ -102,6 +103,19 @@ class TiktokenTests(unittest.TestCase):
     def test_bad_vocabulary_raises(self):
         with self.assertRaises(ValueError):
             MODULE.AliceTokenizer("not base64 !!! x\n")
+
+
+class ParallelTests(unittest.TestCase):
+    def test_parallel_matches_serial(self):
+        tok = MODULE.AliceTokenizer(tiktoken_vocab([b"he", b"ll"]))
+        text = b"hello hello, well hello there " * 40 + "\u3042\u3044 hello".encode()
+        for chunk in (1, 7, 64, len(text)):
+            with self.subTest(chunk=chunk):
+                self.assertEqual(tok.encode_parallel(text, chunk), tok.encode(text))
+
+    def test_zero_chunk_size_raises(self):
+        with self.assertRaises(ValueError):
+            MODULE.AliceTokenizer().encode_parallel(b"abc", 0)
 
 
 def main() -> int:

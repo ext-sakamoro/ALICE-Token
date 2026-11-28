@@ -40,10 +40,8 @@ let tokens = tokenizer.encode("Hello, world!");
 // Decode
 let text = tokenizer.decode(&tokens);
 
-// Parallel tokenization
-use alice_token::ParallelTokenizer;
-let par = ParallelTokenizer::new(tokenizer);
-let batch_results = par.encode_batch(&["text1", "text2", "text3"]);
+// Parallel tokenization: the same ids as `encode`, in chunks of about 4096 bytes (0 is an error)
+let par_tokens = tokenizer.encode_parallel(b"Hello, world!", 4096)?;
 ```
 
 ## Quality

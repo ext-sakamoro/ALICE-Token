@@ -13,7 +13,7 @@
 //!     │
 //!     ├─ simd::find_boundaries()  ← NEON/AVX2 intrinsics
 //!     │
-//!     ├─ parallel::chunk_tokenize() ← Rayon 並列チャンク分割
+//!     ├─ parallel::encode_pieces() ← Rayon で piece の束を並列エンコード
 //!     │   │
 //!     │   └─ bpe::encode_chunk()  ← 優先度キュー BPE マージ
 //!     │       │
@@ -64,11 +64,24 @@ pub use bpe::BpeMerge;
 pub use decoder::Decoder;
 pub use encoder::Encoder;
 pub use io::{load_binary, load_tiktoken, save_binary, save_tiktoken, TokenIoError};
+#[allow(deprecated)]
 pub use parallel::ParallelTokenizer;
 pub use pretokenizer::{PreTokenizer, PreTokenizerPattern};
 pub use special::{SpecialTokenPolicy, SpecialTokens, TextChunk};
 pub use trainer::{Trainer, TrainerConfig};
 pub use vocab::{byte_level_builder, Vocab, VocabBuilder};
+
+/// [`Tokenizer::try_encode_parallel`] に 0 の `chunk_size` を渡した
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ZeroChunkSize;
+
+impl core::fmt::Display for ZeroChunkSize {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str("chunk_size must be at least 1")
+    }
+}
+
+impl std::error::Error for ZeroChunkSize {}
 
 /// ALICE-Token トークナイザー本体
 ///
@@ -204,10 +217,66 @@ impl Tokenizer {
     }
 
     /// Rayon並列エンコード（大規模テキスト向け）
-    #[inline]
+    ///
+    /// `encode` と同じ単位 (特殊トークンと pre-token) を約 `chunk_size` バイトずつ束ねて並列にエンコードする
+    /// BPE の merge は単位の境界を越えないので、結果は常に `encode(text)` と同じ id 列になる `chunk_size` は
+    /// 並列化の目安だけで結果を変えない 0 は束を 1 つにする (並列化しない) 0 を誤りとして扱うなら
+    /// [`Tokenizer::try_encode_parallel`]
     #[must_use]
     pub fn encode_parallel(&self, text: &[u8], chunk_size: usize) -> Vec<u32> {
-        ParallelTokenizer::encode(text, chunk_size, &self.encoder, &self.vocab)
+        let pieces = self.pieces(text);
+        let batch = if chunk_size == 0 {
+            usize::MAX
+        } else {
+            chunk_size
+        };
+        parallel::encode_pieces(&pieces, batch, &self.encoder, &self.vocab)
+    }
+
+    /// [`Tokenizer::encode_parallel`] と同じだが `chunk_size` が 0 の時は誤りを返す
+    ///
+    /// # Errors
+    ///
+    /// `chunk_size` が 0 の時 [`ZeroChunkSize`]
+    pub fn try_encode_parallel(
+        &self,
+        text: &[u8],
+        chunk_size: usize,
+    ) -> Result<Vec<u32>, ZeroChunkSize> {
+        if chunk_size == 0 {
+            return Err(ZeroChunkSize);
+        }
+        Ok(self.encode_parallel(text, chunk_size))
+    }
+
+    /// `encode` (特殊トークンは全て許可) がエンコードする単位を順に並べる
+    fn pieces<'a>(&self, text: &'a [u8]) -> Vec<parallel::Piece<'a>> {
+        let mut out = Vec::new();
+        if text.is_empty() {
+            return out;
+        }
+        if self.special_tokens.is_empty() {
+            self.text_pieces(text, &mut out);
+            return out;
+        }
+        for chunk in &self.special_tokens.split_with_special(text) {
+            if chunk.is_special {
+                if let Some(id) = chunk.token_id {
+                    out.push(parallel::Piece::Special(id));
+                }
+            } else {
+                self.text_pieces(chunk.bytes, &mut out);
+            }
+        }
+        out
+    }
+
+    /// `encode_text_chunk` がエンコードする単位 (pre-token、pre-tokenizer が無ければ全体)
+    fn text_pieces<'a>(&self, text: &'a [u8], out: &mut Vec<parallel::Piece<'a>>) {
+        match &self.pre_tok {
+            Some(pt) => out.extend(pt.split(text).into_iter().map(parallel::Piece::Text)),
+            None => out.push(parallel::Piece::Text(text)),
+        }
     }
 
     /// 語彙サイズを返す

@@ -47,8 +47,10 @@ impl PyAliceTokenizer {
         PyBytes::new(py, &bytes)
     }
 
-    fn encode_parallel(&self, text: &[u8], chunk_size: usize) -> Vec<u32> {
-        self.inner.encode_parallel(text, chunk_size)
+    fn encode_parallel(&self, text: &[u8], chunk_size: usize) -> PyResult<Vec<u32>> {
+        self.inner
+            .try_encode_parallel(text, chunk_size)
+            .map_err(|e| pyo3::exceptions::PyValueError::new_err(e.to_string()))
     }
 
     #[getter]
