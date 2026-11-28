@@ -34,6 +34,24 @@ jobs:
       - name: bincode absent from the dependency graph (the binary vocabulary uses alice-serial's bincode1)
         run: bash scripts/no_bincode_in_graph.sh
 
+  python:
+    # the python feature on the runner image's own python3 (no setup-python pin): clippy, then the extension built
+    # (debug, so pyo3's alignment check runs) and imported, the bindings checked against values the script writes
+    # out (byte ids, a tiktoken vocabulary with merges)
+    name: Python bindings (python feature, runner python3)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - name: Clippy (python, lib)
+        run: |
+          python3 --version
+          PYO3_PYTHON="$(command -v python3)" cargo clippy --lib --features python -- -D warnings
+      - name: Python binding tests
+        run: python3 scripts/test_python_bindings.py
+
   actionlint:
     name: actionlint (workflow YAML 検証)
     runs-on: ubuntu-latest

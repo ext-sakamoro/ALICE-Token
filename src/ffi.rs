@@ -1,7 +1,6 @@
-//! FFI / Python バインディング
+//! C FFI (feature `ffi`)
 //!
-//! C FFI と PyO3 による Python バインディングを提供。
-//! `ffi` feature または `python` feature で有効化。
+//! C から使う関数を提供する Python バインディングは `python.rs` (feature `python`)
 
 use crate::vocab::byte_level_builder;
 use crate::Tokenizer;
@@ -104,72 +103,6 @@ pub unsafe extern "C" fn alice_token_vocab_size(tokenizer: *const Tokenizer) -> 
         return 0;
     }
     (*tokenizer).vocab_size()
-}
-
-// --- PyO3 Python バインディング ---
-
-#[cfg(feature = "python")]
-mod python {
-    use pyo3::prelude::*;
-    use pyo3::types::PyBytes;
-
-    use crate::pretokenizer::{PreTokenizer, PreTokenizerPattern};
-    use crate::special::SpecialTokens;
-    use crate::vocab::byte_level_builder;
-    use crate::{io, Tokenizer};
-
-    #[pyclass(name = "AliceTokenizer")]
-    struct PyAliceTokenizer {
-        inner: Tokenizer,
-    }
-
-    #[pymethods]
-    impl PyAliceTokenizer {
-        #[new]
-        #[pyo3(signature = (tiktoken_data=None, use_gpt4_pattern=true))]
-        fn new(tiktoken_data: Option<&str>, use_gpt4_pattern: bool) -> PyResult<Self> {
-            let vocab = if let Some(data) = tiktoken_data {
-                io::load_tiktoken(data)
-                    .map_err(|e| pyo3::exceptions::PyValueError::new_err(e.to_string()))?
-            } else {
-                byte_level_builder().build()
-            };
-
-            let pt = if use_gpt4_pattern {
-                Some(PreTokenizer::new(PreTokenizerPattern::Gpt4))
-            } else {
-                None
-            };
-
-            Ok(Self {
-                inner: Tokenizer::with_config(vocab, pt, SpecialTokens::new()),
-            })
-        }
-
-        fn encode(&self, text: &[u8]) -> Vec<u32> {
-            self.inner.encode(text)
-        }
-
-        fn decode<'py>(&self, py: Python<'py>, ids: Vec<u32>) -> Bound<'py, PyBytes> {
-            let bytes = self.inner.decode(&ids);
-            PyBytes::new(py, &bytes)
-        }
-
-        fn encode_parallel(&self, text: &[u8], chunk_size: usize) -> Vec<u32> {
-            self.inner.encode_parallel(text, chunk_size)
-        }
-
-        #[getter]
-        fn vocab_size(&self) -> usize {
-            self.inner.vocab_size()
-        }
-    }
-
-    #[pymodule]
-    fn alice_token(m: &Bound<'_, PyModule>) -> PyResult<()> {
-        m.add_class::<PyAliceTokenizer>()?;
-        Ok(())
-    }
 }
 
 #[cfg(test)]

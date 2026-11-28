@@ -57,6 +57,9 @@ mod vocab;
 #[cfg(feature = "ffi")]
 pub mod ffi;
 
+#[cfg(feature = "python")]
+mod python;
+
 pub use bpe::BpeMerge;
 pub use decoder::Decoder;
 pub use encoder::Encoder;

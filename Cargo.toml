@@ -37,8 +37,8 @@ alice-serial = { git = "https://github.com/ext-sakamoro/ALICE-Serial", branch = 
 serde = { version = "1", features = ["derive"] }
 
 # Python バインディング（optional）
-pyo3 = { version = "0.22", features = ["extension-module"], optional = true }
-numpy = { version = "0.22", optional = true }
+pyo3 = { version = "0.30", features = ["extension-module"], optional = true }
+numpy = { version = "0.30", optional = true }
 
 # ALICE エコシステムブリッジ（optional）
 
