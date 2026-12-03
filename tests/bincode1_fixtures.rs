@@ -166,16 +166,25 @@ fn another_process_writes_the_same_bytes() {
         "alice-token-determinism-{}.bin",
         std::process::id()
     ));
-    let status = std::process::Command::new(std::env::current_exe().unwrap())
+    // The child's own test report is captured, not inherited: inherited, its `running 1 test` /
+    // `test result:` lines land in this binary's output as a second report, and a log reader that
+    // pairs each `Running <file>` line with one report can no longer pair this target
+    let child = std::process::Command::new(std::env::current_exe().unwrap())
         .args([
             "another_process_writes_the_same_bytes",
             "--exact",
             "--test-threads=1",
         ])
         .env(CHILD_OUT, &out)
-        .status()
+        .output()
         .unwrap();
-    assert!(status.success(), "child process failed");
+    assert!(
+        child.status.success(),
+        "child process failed ({}):\n{}\n{}",
+        child.status,
+        String::from_utf8_lossy(&child.stdout),
+        String::from_utf8_lossy(&child.stderr)
+    );
     let theirs = std::fs::read(&out).unwrap();
     let _ = std::fs::remove_file(&out);
     let mut at = 0;
